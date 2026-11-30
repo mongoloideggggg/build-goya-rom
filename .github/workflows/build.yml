@@ -10,20 +10,29 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 360
 
     steps:
       - name: Liberar espaço em disco no runner
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          sudo docker image prune --all --force || true
           sudo apt-get clean
           df -h
 
-      - name: Instalar dependências do Android 7.1
+      - name: Instalar dependências do Android 7.1 (Ubuntu 22.04)
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2.7
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
+            squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2 \
+            libncursesw5-dev
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
+          sudo update-java-alternatives -s java-1.8.0-openjdk-amd64 || true
 
       - name: Configurar Swap (16GB) e Repo
         run: |
@@ -32,7 +41,7 @@ jobs:
           sudo mkswap /swapfile
           sudo swapon /swapfile
           mkdir -p ~/bin
-          curl https://googleapis.com > ~/bin/repo
+          curl -s https://googleapis.com > ~/bin/repo
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
@@ -42,15 +51,21 @@ jobs:
           cd ~/android/lineage
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
+          git config --global color.ui false
           repo init --depth=1 -u https://github.com -b cm-14.1
           mkdir -p .repo/local_manifests
-          curl -o .repo/local_manifests/goya.xml https://githubusercontent.com{{ github.repository }}/main/goya.xml
+          curl -fL -o .repo/local_manifests/goya.xml https://githubusercontent.com{{ github.repository }}/main/goya.xml
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
 
-      - name: Ativar modo Low-RAM (Estilo Android Go)
+      - name: Ativar modo Low-RAM (Estilo Android Go) e ajustes
         run: |
           DEVICE=${{ github.event.inputs.device }}
           DEVICE_DIR=~/android/lineage/device/samsung/$DEVICE
+
+          if [ ! -d "$DEVICE_DIR" ]; then
+            echo "ERRO: Pasta $DEVICE_DIR nao encontrada. Verifique os repositorios no goya.xml."
+            exit 1
+          fi
 
           cat << 'EOF' >> $DEVICE_DIR/device.mk
 
@@ -69,12 +84,13 @@ jobs:
           export LINEAGE_BUILDTYPE=UNOFFICIAL
           export USE_CCACHE=1
           export LC_ALL=C
+          export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4G"
           source build/envsetup.sh
           breakfast ${{ github.event.inputs.device }}
           mka bacon -j$(nproc --all)
 
       - name: Publicar ROM no GitHub Releases
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         if: success()
         with:
           tag_name: build-14.1-${{ github.event.inputs.device }}-${{ github.run_number }}
@@ -82,3 +98,4 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
