@@ -44,7 +44,7 @@ jobs:
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
           git config --global color.ui false
-          URL=$(printf "https://github.com" "LineageOS" "android.git")
+          URL=$(echo "https:||github.com|LineageOS|android.git" | tr '|' '/')
           repo init --depth=1 -u "$URL" -b cm-14.1
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/goya.xml" .repo/local_manifests/goya.xml
@@ -98,6 +98,7 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
 
 
