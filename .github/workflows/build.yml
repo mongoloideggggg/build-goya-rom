@@ -44,7 +44,9 @@ jobs:
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
           git config --global color.ui false
-          repo init --depth=1 -u https://github.com -b cm-14.1
+          ORG="LineageOS"
+          REPO="android.git"
+          repo init --depth=1 -u "https://github.com{ORG}/${REPO}" -b cm-14.1
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/goya.xml" .repo/local_manifests/goya.xml
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
