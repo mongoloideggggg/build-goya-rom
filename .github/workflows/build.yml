@@ -57,8 +57,12 @@ jobs:
           DEVICE_DIR="$HOME/android/lineage/device/samsung/$DEVICE"
 
           if [ ! -d "$DEVICE_DIR" ]; then
-            echo "ERRO: Pasta $DEVICE_DIR nao encontrada. Verifique os repositorios no goya.xml."
+            echo "ERRO: Pasta $DEVICE_DIR nao encontrada."
             exit 1
+          fi
+
+          if ! grep -q "cm_${DEVICE}-userdebug" "$DEVICE_DIR/vendorsetup.sh" 2>/dev/null; then
+            echo "add_lunch_combo cm_${DEVICE}-userdebug" >> "$DEVICE_DIR/vendorsetup.sh"
           fi
 
           cat << 'EOF' >> "$DEVICE_DIR/device.mk"
@@ -86,7 +90,7 @@ jobs:
           export LC_ALL=C
           export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4G"
           source build/envsetup.sh
-          breakfast "$DEVICE"
+          lunch "cm_${DEVICE}-userdebug"
           mka bacon -j$(nproc --all)
 
       - name: Publicar ROM no GitHub Releases
@@ -98,6 +102,7 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
 
 
