@@ -61,6 +61,9 @@ jobs:
             exit 1
           fi
 
+          # Corrige erro COMMON_GLOBAL_C(PP)FLAGS changed (porte cm-11 -> cm-14.1)
+          find "$HOME/android/lineage/device/samsung" -name "*.mk" -exec sed -i 's/^\s*COMMON_GLOBAL_CFLAGS/# COMMON_GLOBAL_CFLAGS/g; s/^\s*COMMON_GLOBAL_CPPFLAGS/# COMMON_GLOBAL_CPPFLAGS/g' {} +
+
           if ! grep -q "cm_${DEVICE}-userdebug" "$DEVICE_DIR/vendorsetup.sh" 2>/dev/null; then
             echo "add_lunch_combo cm_${DEVICE}-userdebug" >> "$DEVICE_DIR/vendorsetup.sh"
           fi
@@ -102,6 +105,7 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
 
 
