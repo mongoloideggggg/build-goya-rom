@@ -61,8 +61,8 @@ jobs:
             exit 1
           fi
 
-          # Corrige erro unknown type name 'android_dataspace_t' em headers antigos de hardware
-          sed -i '1i #include <system/graphics.h>' "$HOME/android/lineage/system/core/include/system/window.h"
+          # Remove headers antigos do Android 4.4 (TARGET_SPECIFIC_HEADER_PATH) que quebram o Gralloc1 do Android 7.1
+          find "$HOME/android/lineage/device/samsung" -name "BoardConfig*.mk" -exec sed -i '/TARGET_SPECIFIC_HEADER_PATH/d' {} +
 
           # Corrige erro COMMON_GLOBAL_C(PP)FLAGS changed (porte cm-11 -> cm-14.1)
           find "$HOME/android/lineage/device/samsung" -name "*.mk" -exec sed -i 's/^\s*COMMON_GLOBAL_CFLAGS/# COMMON_GLOBAL_CFLAGS/g; s/^\s*COMMON_GLOBAL_CPPFLAGS/# COMMON_GLOBAL_CPPFLAGS/g' {} +
@@ -127,6 +127,7 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
 
 
