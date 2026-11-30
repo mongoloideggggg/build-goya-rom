@@ -88,6 +88,8 @@ jobs:
           DEVICE: ${{ github.event.inputs.device }}
         run: |
           cd ~/android/lineage
+          export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+          export PATH="$JAVA_HOME/bin:$PATH"
           export LINEAGE_BUILDTYPE=UNOFFICIAL
           export USE_CCACHE=1
           export LC_ALL=C
@@ -105,6 +107,7 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
 
 
