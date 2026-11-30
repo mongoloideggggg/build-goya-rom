@@ -67,6 +67,20 @@ jobs:
           # Remove módulo duplicado libbt-vendor do Marvell que conflita com hardware/broadcom/libbt
           rm -rf "$HOME/android/lineage/hardware/marvell/bt"
 
+          # Configura compilação do Kernel a partir do código-fonte
+          KERNEL_DIR="$HOME/android/lineage/kernel/samsung/pxa986"
+          DEFCONFIG=$(ls "$KERNEL_DIR/arch/arm/configs/" | grep -E "goya|pxa986|pxa988" | head -n 1)
+          echo "Defconfig encontrado: $DEFCONFIG"
+
+          find "$HOME/android/lineage/device/samsung" -name "BoardConfig*.mk" -exec sed -i '/TARGET_PREBUILT_KERNEL/d; /TARGET_KERNEL_SOURCE/d; /TARGET_KERNEL_CONFIG/d' {} +
+
+          cat << EOF >> "$DEVICE_DIR/BoardConfig.mk"
+
+          # --- Compilação do Kernel a partir do código-fonte ---
+          TARGET_KERNEL_SOURCE := kernel/samsung/pxa986
+          TARGET_KERNEL_CONFIG := $DEFCONFIG
+          EOF
+
           if ! grep -q "cm_${DEVICE}-userdebug" "$DEVICE_DIR/vendorsetup.sh" 2>/dev/null; then
             echo "add_lunch_combo cm_${DEVICE}-userdebug" >> "$DEVICE_DIR/vendorsetup.sh"
           fi
@@ -110,6 +124,7 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
 
 
