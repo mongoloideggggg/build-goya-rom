@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
-  <project name="sixito007/android_device_samsung_goyawifi" path="device/samsung/goyawifi" remote="github" revision="cm-14.1" />
-  <project name="sixito007/android_device_samsung_goya3g" path="device/samsung/goya3g" remote="github" revision="cm-14.1" />
-  <project name="sixito007/android_kernel_samsung_pxa986" path="kernel/samsung/pxa986" remote="github" revision="cm-14.1" />
-  <project name="sixito007/proprietary_vendor_samsung" path="vendor/samsung" remote="github" revision="cm-14.1" />
-</manifest>
+  <!-- Device Trees reais do SM-T110 (goyawifi) e SM-T111/T111M (goya3g) -->
+  <project name="T110-android/android_device_samsung_goyawifi" path="device/samsung/goyawifi" remote="github" revision="cm-11.0" />
+  <project name="T110-android/android_device_samsung_goya3g" path="device/samsung/goya3g" remote="github" revision="cm-11.0" />
+  <project name="T110-android/android_device_samsung_goya-common" path="device/samsung/goya-common" remote="github" revision="cm-11.0" />
+  <project name="T110-android/android_device_samsung_marvell-common" path="device/samsung/marvell-common" remote="github" revision="cm-11.0" />
 
+  <!-- Kernel PXA986/PXA988 -->
+  <project name="T110-android/android_kernel_samsung_goya" path="kernel/samsung/pxa986" remote="github" revision="cm-11.0" />
+
+  <!-- Vendor Blobs -->
+  <project name="T110-android/android_vendor_samsung_goya" path="vendor/samsung/goya" remote="github" revision="cm-11.0" />
+</manifest>
 
