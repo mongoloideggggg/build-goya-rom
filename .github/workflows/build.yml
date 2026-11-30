@@ -14,6 +14,9 @@ jobs:
     timeout-minutes: 360
 
     steps:
+      - name: Baixar arquivos deste repositório
+        uses: actions/checkout@v4
+
       - name: Liberar espaço em disco no runner
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
@@ -33,7 +36,6 @@ jobs:
             libncursesw5-dev repo
           sudo ln -sf /usr/bin/python2 /usr/bin/python
           sudo update-java-alternatives -s java-1.8.0-openjdk-amd64 || true
-          repo --version
 
       - name: Inicializar e Sincronizar Fontes (LineageOS 14.1)
         run: |
@@ -44,7 +46,7 @@ jobs:
           git config --global color.ui false
           repo init --depth=1 -u https://github.com -b cm-14.1
           mkdir -p .repo/local_manifests
-          curl -fL -o .repo/local_manifests/goya.xml https://githubusercontent.com{{ github.repository }}/main/goya.xml
+          cp "$GITHUB_WORKSPACE/goya.xml" .repo/local_manifests/goya.xml
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
 
       - name: Ativar modo Low-RAM (Estilo Android Go) e ajustes
@@ -92,5 +94,6 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
 
