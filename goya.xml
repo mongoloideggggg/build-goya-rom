@@ -1,15 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
-  <!-- SM-T110 (Wi-Fi) -->
   <project name="sixito007/android_device_samsung_goyawifi" path="device/samsung/goyawifi" remote="github" revision="cm-14.1" />
-
-  <!-- SM-T111 / SM-T111M (3G) -->
   <project name="sixito007/android_device_samsung_goya3g" path="device/samsung/goya3g" remote="github" revision="cm-14.1" />
-
-  <!-- Kernel PXA986 (Compartilhado entre T110, T111 e T111M) -->
   <project name="sixito007/android_kernel_samsung_pxa986" path="kernel/samsung/pxa986" remote="github" revision="cm-14.1" />
-
-  <!-- Vendor Blobs -->
   <project name="sixito007/proprietary_vendor_samsung" path="vendor/samsung" remote="github" revision="cm-14.1" />
 </manifest>
+
 
