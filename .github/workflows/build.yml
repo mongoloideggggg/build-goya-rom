@@ -64,6 +64,9 @@ jobs:
           # Corrige erro COMMON_GLOBAL_C(PP)FLAGS changed (porte cm-11 -> cm-14.1)
           find "$HOME/android/lineage/device/samsung" -name "*.mk" -exec sed -i 's/^\s*COMMON_GLOBAL_CFLAGS/# COMMON_GLOBAL_CFLAGS/g; s/^\s*COMMON_GLOBAL_CPPFLAGS/# COMMON_GLOBAL_CPPFLAGS/g' {} +
 
+          # Remove módulo duplicado libbt-vendor do Marvell que conflita com hardware/broadcom/libbt
+          rm -rf "$HOME/android/lineage/hardware/marvell/bt"
+
           if ! grep -q "cm_${DEVICE}-userdebug" "$DEVICE_DIR/vendorsetup.sh" 2>/dev/null; then
             echo "add_lunch_combo cm_${DEVICE}-userdebug" >> "$DEVICE_DIR/vendorsetup.sh"
           fi
@@ -88,9 +91,9 @@ jobs:
           DEVICE: ${{ github.event.inputs.device }}
         run: |
           cd ~/android/lineage
+          export LINEAGE_BUILDTYPE=UNOFFICIAL
           export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
           export PATH="$JAVA_HOME/bin:$PATH"
-          export LINEAGE_BUILDTYPE=UNOFFICIAL
           export USE_CCACHE=1
           export LC_ALL=C
           export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4G"
@@ -107,6 +110,7 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
 
 
