@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <project name="sixito007/android_device_samsung_goyawifi" path="device/samsung/goyawifi" remote="github" revision="cm-14.1" />
+  <project name="sixito007/android_device_samsung_goyave3g" path="device/samsung/goyave3g" remote="github" revision="cm-14.1" />
+  <project name="sixito007/android_kernel_samsung_pxa986" path="kernel/samsung/pxa986" remote="github" revision="cm-14.1" />
+  <project name="sixito007/proprietary_vendor_samsung" path="vendor/samsung" remote="github" revision="cm-14.1" />
+</manifest>
