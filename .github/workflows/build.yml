@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       device:
-        description: 'Codinome do aparelho (goyawifi ou goyave3g)'
+        description: 'Codinome (goyawifi para T110 ou goya3g para T111/T111M)'
         required: true
         default: 'goyawifi'
 
@@ -34,12 +34,8 @@ jobs:
           sudo ln -sf /usr/bin/python2 /usr/bin/python
           sudo update-java-alternatives -s java-1.8.0-openjdk-amd64 || true
 
-      - name: Configurar Swap (16GB) e Repo
+      - name: Configurar Repo
         run: |
-          sudo fallocate -l 16G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
           mkdir -p ~/bin
           curl -s https://googleapis.com > ~/bin/repo
           chmod a+x ~/bin/repo
@@ -77,6 +73,10 @@ jobs:
               ro.lmk.downgrade_pressure=60 \
               ro.lmk.kill_heaviest_task=true
           EOF
+
+          if [ "$DEVICE" = "goya3g" ]; then
+            echo "TARGET_OTA_ASSERT_DEVICE := goya3g,SM-T111,SM-T111M" >> $DEVICE_DIR/BoardConfig.mk
+          fi
 
       - name: Compilar ROM (UNOFFICIAL)
         run: |
