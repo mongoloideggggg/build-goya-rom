@@ -107,13 +107,20 @@ jobs:
         env:
           DEVICE: ${{ github.event.inputs.device }}
         run: |
+          # Cria 8 GB de swap para absorver picos de memória no LLVM / Jack
+          sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
           cd ~/android/lineage
           export LINEAGE_BUILDTYPE=UNOFFICIAL
           export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
           export PATH="$JAVA_HOME/bin:$PATH"
           export USE_CCACHE=1
           export LC_ALL=C
-          export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4G"
+          export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx3G"
           export JACK_SERVER_VM_ARGUMENTS="$ANDROID_JACK_VM_ARGS"
 
           # Corrige erro 47 do Jack Server no Ubuntu 22.04 (libera TLSv1/TLSv1.1 no OpenJDK 8)
@@ -124,7 +131,7 @@ jobs:
 
           source build/envsetup.sh
           lunch "cm_${DEVICE}-userdebug"
-          mka bacon -j$(nproc --all) || mka bacon -j1
+          mka bacon -j4
 
       - name: Publicar ROM no GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -135,16 +142,3 @@ jobs:
           files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-
-
-
-
-
-
-
-
-
-
-
-
