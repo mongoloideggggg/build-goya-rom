@@ -1,144 +1,127 @@
-name: Build LineageOS 14.1 Low-RAM (UNOFFICIAL)
+
+name: AOSP 9 Go - Galaxy Tab 3 Lite
 
 on:
   workflow_dispatch:
-    inputs:
-      device:
-        description: 'Codinome (goyawifi para T110 ou goya3g para T111/T111M)'
-        required: true
-        default: 'goyawifi'
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 360
+    # Requer uma máquina própria com bastante espaço.
+    runs-on: [self-hosted, linux, x64]
+
+    timeout-minutes: 720
+
+    env:
+      DEVICE: goyawifi
+      ROM_VERSION: android-9.0.0_r61
 
     steps:
-      - name: Baixar arquivos deste repositório
-        uses: actions/checkout@v4
-
-      - name: Liberar espaço em disco no runner
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
-          sudo docker image prune --all --force || true
-          sudo apt-get clean
-          df -h
-
-      - name: Instalar dependências do Android 7.1 e Repo
+      - name: Install dependencies
         run: |
           sudo apt-get update
+
           sudo apt-get install -y \
-            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
-            git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
-            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
-            libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
-            squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2 \
-            libncursesw5-dev repo
-          sudo ln -sf /usr/bin/python2 /usr/bin/python
-          sudo update-java-alternatives -s java-1.8.0-openjdk-amd64 || true
+            git-core gnupg flex bison build-essential \
+            zip curl zlib1g-dev gcc-multilib \
+            g++-multilib libc6-dev-i386 \
+            libncurses5-dev lib32ncurses5-dev \
+            x11proto-core-dev libx11-dev \
+            lib32z1-dev libgl1-mesa-dev \
+            libxml2-utils xsltproc unzip \
+            fontconfig python python3 \
+            rsync bc ccache
 
-      - name: Inicializar e Sincronizar Fontes (LineageOS 14.1)
+      - name: Install repo
         run: |
-          mkdir -p ~/android/lineage
-          cd ~/android/lineage
-          git config --global user.name "GitHub Actions"
-          git config --global user.email "actions@github.com"
-          git config --global color.ui false
-          URL=$(echo "https:||github.com|LineageOS|android.git" | tr '|' '/')
-          repo init --depth=1 -u "$URL" -b cm-14.1
+          mkdir -p ~/bin
+
+          curl -L \
+            https://storage.googleapis.com/git-repo-downloads/repo \
+            -o ~/bin/repo
+
+          chmod +x ~/bin/repo
+
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Initialize AOSP 9
+        run: |
+          mkdir -p ~/aosp
+          cd ~/aosp
+
+          ~/bin/repo init \
+            -u https://android.googlesource.com/platform/manifest \
+            -b android-9.0.0_r61
+
+      - name: Add Goya manifest
+        run: |
+          cd ~/aosp
+
           mkdir -p .repo/local_manifests
-          cp "$GITHUB_WORKSPACE/goya.xml" .repo/local_manifests/goya.xml
-          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
 
-      - name: Ativar modo Low-RAM (Estilo Android Go) e ajustes
-        env:
-          DEVICE: ${{ github.event.inputs.device }}
-        run: |
-          DEVICE_DIR="$HOME/android/lineage/device/samsung/$DEVICE"
+          cat > .repo/local_manifests/goya.xml <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <manifest>
+            <remote name="samsung-goya"
+              fetch="https://github.com/samsung-goya/" />
 
-          if [ ! -d "$DEVICE_DIR" ]; then
-            echo "ERRO: Pasta $DEVICE_DIR nao encontrada."
-            exit 1
-          fi
+            <project
+              path="device/samsung/goyawifi"
+              name="android_device_samsung_goyawifi"
+              remote="samsung-goya"
+              revision="pxa-common" />
 
-          # Remove headers antigos do Android 4.4 (TARGET_SPECIFIC_HEADER_PATH) que quebram o Gralloc1 do Android 7.1
-          find "$HOME/android/lineage/device/samsung" -name "BoardConfig*.mk" -exec sed -i '/TARGET_SPECIFIC_HEADER_PATH/d' {} +
+            <project
+              path="vendor/samsung/goyawifi"
+              name="android_vendor_samsung_goyawifi"
+              remote="samsung-goya"
+              revision="pxa-common" />
 
-          # Corrige erro COMMON_GLOBAL_C(PP)FLAGS changed (porte cm-11 -> cm-14.1)
-          find "$HOME/android/lineage/device/samsung" -name "*.mk" -exec sed -i 's/^\s*COMMON_GLOBAL_CFLAGS/# COMMON_GLOBAL_CFLAGS/g; s/^\s*COMMON_GLOBAL_CPPFLAGS/# COMMON_GLOBAL_CPPFLAGS/g' {} +
+            <project
+              path="kernel/samsung/goyawifi"
+              name="android_kernel_samsung_goyawifi"
+              remote="samsung-goya"
+              revision="ack-linux-4.19" />
 
-          # Remove módulo duplicado libbt-vendor do Marvell que conflita com hardware/broadcom/libbt
-          rm -rf "$HOME/android/lineage/hardware/marvell/bt"
-
-          # Configura compilação do Kernel a partir do código-fonte
-          KERNEL_DIR="$HOME/android/lineage/kernel/samsung/pxa986"
-          DEFCONFIG=$(ls "$KERNEL_DIR/arch/arm/configs/" | grep -E "goya|pxa986|pxa988" | head -n 1)
-          echo "Defconfig encontrado: $DEFCONFIG"
-
-          find "$HOME/android/lineage/device/samsung" -name "BoardConfig*.mk" -exec sed -i '/TARGET_PREBUILT_KERNEL/d; /TARGET_KERNEL_SOURCE/d; /TARGET_KERNEL_CONFIG/d' {} +
-
-          cat << EOF >> "$DEVICE_DIR/BoardConfig.mk"
-
-          # --- Compilação do Kernel a partir do código-fonte ---
-          TARGET_KERNEL_SOURCE := kernel/samsung/pxa986
-          TARGET_KERNEL_CONFIG := $DEFCONFIG
+            <project
+              path="hardware/marvell/pxa-common"
+              name="android_hardware_marvell_pxa-common"
+              remote="samsung-goya"
+              revision="lineage-16.0" />
+          </manifest>
           EOF
 
-          if ! grep -q "cm_${DEVICE}-userdebug" "$DEVICE_DIR/vendorsetup.sh" 2>/dev/null; then
-            echo "add_lunch_combo cm_${DEVICE}-userdebug" >> "$DEVICE_DIR/vendorsetup.sh"
-          fi
-
-          cat << 'EOF' >> "$DEVICE_DIR/device.mk"
-
-          # --- Otimizações Low-RAM (Android 7.1 Lite) ---
-          PRODUCT_PROPERTY_OVERRIDES += \
-              ro.config.low_ram=true \
-              ro.lmk.critical_upgrade=true \
-              ro.lmk.upgrade_pressure=40 \
-              ro.lmk.downgrade_pressure=60 \
-              ro.lmk.kill_heaviest_task=true
-          EOF
-
-          if [ "$DEVICE" = "goya3g" ]; then
-            echo "TARGET_OTA_ASSERT_DEVICE := goya3g,SM-T111,SM-T111M" >> "$DEVICE_DIR/BoardConfig.mk"
-          fi
-
-      - name: Compilar ROM (UNOFFICIAL)
-        env:
-          DEVICE: ${{ github.event.inputs.device }}
+      - name: Sync sources
         run: |
-          # Cria 8 GB de swap para absorver picos de memória no LLVM / Jack
-          sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
-          free -h
+          cd ~/aosp
 
-          cd ~/android/lineage
-          export LINEAGE_BUILDTYPE=UNOFFICIAL
-          export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
-          export PATH="$JAVA_HOME/bin:$PATH"
-          export USE_CCACHE=1
-          export LC_ALL=C
-          export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx3G"
-          export JACK_SERVER_VM_ARGUMENTS="$ANDROID_JACK_VM_ARGS"
+          ~/bin/repo sync \
+            -c -j4 --force-sync
 
-          # Corrige erro 47 do Jack Server no Ubuntu 22.04 (libera TLSv1/TLSv1.1 no OpenJDK 8)
-          sudo sed -i 's/TLSv1, TLSv1.1, //g' /etc/java-8-openjdk/security/java.security
-          ./prebuilts/sdk/tools/jack-admin kill-server || true
-          ./prebuilts/sdk/tools/jack-admin install-server prebuilts/sdk/tools/jack-launcher.jar prebuilts/sdk/tools/jack-server-4.8.ALPHA.jar || true
-          ./prebuilts/sdk/tools/jack-admin start-server || true
+      - name: Configure build
+        run: |
+          cd ~/aosp
 
           source build/envsetup.sh
-          lunch "cm_${DEVICE}-userdebug"
-          mka bacon -j4
 
-      - name: Publicar ROM no GitHub Releases
-        uses: softprops/action-gh-release@v2
-        if: success()
+          lunch aosp_goyawifi-userdebug
+
+      - name: Build ROM
+        run: |
+          cd ~/aosp
+
+          source build/envsetup.sh
+
+          lunch aosp_goyawifi-userdebug
+
+          make -j4
+
+      - name: Upload build output
+        uses: actions/upload-artifact@v4
+        if: always()
         with:
-          tag_name: build-14.1-${{ github.event.inputs.device }}-${{ github.run_number }}
-          name: LineageOS 14.1 Low-RAM UNOFFICIAL (${{ github.event.inputs.device }})
-          files: ~/android/lineage/out/target/product/${{ github.event.inputs.device }}/lineage-14.1-*.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: AOSP-9-Goyawifi
+          path: |
+            /home/*/aosp/out/target/product/goyawifi/
+          if-no-files-found: warn
+          retention-days: 7
+          
