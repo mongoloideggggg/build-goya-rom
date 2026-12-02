@@ -1,127 +1,84 @@
-
-name: AOSP 9 Go - Galaxy Tab 3 Lite
+name: Build CM13 Goya
 
 on:
   workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch do manifest (ex.: cm-13.0)"
+        required: true
+        default: "cm-13.0"
+      lunch_target:
+        description: "Alvo do lunch (ex.: cm_goyawifi-userdebug)"
+        required: true
+        default: "cm_goyawifi-userdebug"
 
 jobs:
   build:
-    # Requer uma máquina própria com bastante espaço.
-    runs-on: [self-hosted, linux, x64]
-
-    timeout-minutes: 720
-
-    env:
-      DEVICE: goyawifi
-      ROM_VERSION: android-9.0.0_r61
-
+    runs-on: ubuntu-22.04
     steps:
-      - name: Install dependencies
+      - name: Liberar espaço em disco no runner
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /etc/apt/sources.list.d/* /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af || true
+          df -h
+
+      - name: Instalar dependências de build
         run: |
           sudo apt-get update
-
           sudo apt-get install -y \
-            git-core gnupg flex bison build-essential \
-            zip curl zlib1g-dev gcc-multilib \
-            g++-multilib libc6-dev-i386 \
-            libncurses5-dev lib32ncurses5-dev \
-            x11proto-core-dev libx11-dev \
-            lib32z1-dev libgl1-mesa-dev \
-            libxml2-utils xsltproc unzip \
-            fontconfig python python3 \
-            rsync bc ccache
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev libelf-dev liblz4-tool libncurses5-dev libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lzop pngquant rsync schedtool \
+            squashfs-tools unzip xsltproc zip zlib1g-dev openjdk-8-jdk python2.7
 
-      - name: Install repo
+      - name: Configurar git e repo
         run: |
-          mkdir -p ~/bin
+          git config --global user.name "CI Builder"
+          git config --global user.email "ci@example.com"
+          mkdir -p ~/bin ~/.repo/local_manifests
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+rx ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
 
-          curl -L \
-            https://storage.googleapis.com/git-repo-downloads/repo \
-            -o ~/bin/repo
-
-          chmod +x ~/bin/repo
-
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-
-      - name: Initialize AOSP 9
+      - name: Copiar manifest local Goya.xml
         run: |
-          mkdir -p ~/aosp
-          cd ~/aosp
+          cp Goya.xml ~/.repo/local_manifests/Goya.xml
 
-          ~/bin/repo init \
-            -u https://android.googlesource.com/platform/manifest \
-            -b android-9.0.0_r61
-
-      - name: Add Goya manifest
+      - name: Inicializar e sincronizar código-fonte
         run: |
-          cd ~/aosp
+          mkdir -p ~/android/cm13
+          cd ~/android/cm13
+          repo init -u https://github.com/samsung-goya/android_platform_manifest.git -b "${{ inputs.branch }}" --depth=1
+          cp ~/.repo/local_manifests/Goya.xml .repo/local_manifests/Goya.xml
+          repo sync -c -j"$(nproc)" --force-sync --no-clone-bundle --no-tags
 
-          mkdir -p .repo/local_manifests
-
-          cat > .repo/local_manifests/goya.xml <<'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <manifest>
-            <remote name="samsung-goya"
-              fetch="https://github.com/samsung-goya/" />
-
-            <project
-              path="device/samsung/goyawifi"
-              name="android_device_samsung_goyawifi"
-              remote="samsung-goya"
-              revision="pxa-common" />
-
-            <project
-              path="vendor/samsung/goyawifi"
-              name="android_vendor_samsung_goyawifi"
-              remote="samsung-goya"
-              revision="pxa-common" />
-
-            <project
-              path="kernel/samsung/goyawifi"
-              name="android_kernel_samsung_goyawifi"
-              remote="samsung-goya"
-              revision="ack-linux-4.19" />
-
-            <project
-              path="hardware/marvell/pxa-common"
-              name="android_hardware_marvell_pxa-common"
-              remote="samsung-goya"
-              revision="lineage-16.0" />
-          </manifest>
-          EOF
-
-      - name: Sync sources
+      - name: Configurar ccache e compilar ROM
+        env:
+          USE_CCACHE: "1"
+          CCACHE_EXEC: "/usr/bin/ccache"
+          CCACHE_DIR: "/home/runner/ccache"
         run: |
-          cd ~/aosp
-
-          ~/bin/repo sync \
-            -c -j4 --force-sync
-
-      - name: Configure build
-        run: |
-          cd ~/aosp
-
+          ccache -M 20G
+          cd ~/android/cm13
+          set +e
           source build/envsetup.sh
+          lunch "${{ inputs.lunch_target }}"
+          mka bacon
+          EXIT_CODE=$?
+          set -e
+          exit $EXIT_CODE
 
-          lunch aosp_goyawifi-userdebug
-
-      - name: Build ROM
+      - name: Preparar artefato .zip
         run: |
-          cd ~/aosp
+          mkdir -p ~/artifacts
+          find ~/android/cm13/out/target/product -maxdepth 2 -name "cm-*.zip" -exec cp {} ~/artifacts/ \;
+          ls -lh ~/artifacts
 
-          source build/envsetup.sh
-
-          lunch aosp_goyawifi-userdebug
-
-          make -j4
-
-      - name: Upload build output
+      - name: Enviar ROM (.zip) como Artifact
         uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: AOSP-9-Goyawifi
-          path: |
-            /home/*/aosp/out/target/product/goyawifi/
-          if-no-files-found: warn
-          retention-days: 7
-          
+          name: cm13-goya-zip
+          path: ~/artifacts/*.zip
+          if-no-files-found: error
