@@ -1,15 +1,37 @@
+
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
-  <!-- Device Trees reais do SM-T110 (goyawifi) e SM-T111/T111M (goya3g) -->
-  <project name="T110-android/android_device_samsung_goyawifi" path="device/samsung/goyawifi" remote="github" revision="cm-11.0" />
-  <project name="T110-android/android_device_samsung_goya3g" path="device/samsung/goya3g" remote="github" revision="cm-11.0" />
-  <project name="T110-android/android_device_samsung_goya-common" path="device/samsung/goya-common" remote="github" revision="cm-11.0" />
-  <project name="T110-android/android_device_samsung_marvell-common" path="device/samsung/marvell-common" remote="github" revision="cm-11.0" />
 
-  <!-- Kernel PXA986/PXA988 -->
-  <project name="T110-android/android_kernel_samsung_goya" path="kernel/samsung/pxa986" remote="github" revision="cm-11.0" />
+    <remote
+        name="samsung-goya"
+        fetch="https://github.com/samsung-goya/" />
 
-  <!-- Vendor Blobs -->
-  <project name="T110-android/android_vendor_samsung_goya" path="vendor/samsung/goya" remote="github" revision="cm-11.0" />
+    <!-- Device tree -->
+    <project
+        path="device/samsung/goyawifi"
+        name="android_device_samsung_goyawifi"
+        remote="samsung-goya"
+        revision="pxa-common" />
+
+    <!-- Vendor blobs -->
+    <project
+        path="vendor/samsung/goyawifi"
+        name="android_vendor_samsung_goyawifi"
+        remote="samsung-goya"
+        revision="pxa-common" />
+
+    <!-- Linux Kernel 4.19 -->
+    <project
+        path="kernel/samsung/goyawifi"
+        name="android_kernel_samsung_goyawifi"
+        remote="samsung-goya"
+        revision="ack-linux-4.19" />
+
+    <!-- Marvell hardware -->
+    <project
+        path="hardware/marvell/pxa-common"
+        name="android_hardware_marvell_pxa-common"
+        remote="samsung-goya"
+        revision="lineage-16.0" />
+
 </manifest>
-
