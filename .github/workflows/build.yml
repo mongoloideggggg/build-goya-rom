@@ -6,58 +6,63 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    # Usa um container legado compatível com Android 4.3
     container:
       image: ubuntu:16.04
       options: --privileged
 
     steps:
+      - name: Clonar repositório atual (para pegar o goya.xml)
+        uses: actions/checkout@v4
+
       - name: Limpar espaço em disco do runner
         run: |
           rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h
 
-      - name: Instalar dependências legadas e OpenJDK 6
+      - name: Instalar dependências legadas e JDK 6
         run: |
           apt-get update
-          apt-get install -y software-properties-common wget curl git-core gnupg flex bison gperf build-essential zip zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z-dev ccache libgl1-mesa-dev libxml2-utils xsltproc unzip python2.7 bc
+          apt-get install -y wget curl git-core gnupg flex bison gperf build-essential zip zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z-dev ccache libgl1-mesa-dev libxml2-utils xsltproc unzip python2.7 bc ca-certificates
           ln -sf /usr/bin/python2.7 /usr/bin/python
-          add-apt-repository -y ppa:openjdk-r/ppa
-          apt-get update
-          apt-get install -y openjdk-6-jdk
 
-      - name: Configurar Git e ferramenta Repo
+          # Baixa e instala o JDK 6 manualmente (necessário para Android 4.3)
+          mkdir -p /usr/lib/jvm
+          wget -q https://github.com
+          chmod +x jdk-6u45-linux-x64.bin
+          ./jdk-6u45-linux-x64.bin > /dev/null
+          mv jdk1.6.0_45 /usr/lib/jvm/
+          rm -f jdk-6u45-linux-x64.bin
+
+          update-alternatives --install /usr/bin/java java /usr/lib/jvm/jdk1.6.0_45/bin/java 1
+          update-alternatives --install /usr/bin/javac javac /usr/lib/jvm/jdk1.6.0_45/bin/javac 1
+          update-alternatives --install /usr/bin/javap javap /usr/lib/jvm/jdk1.6.0_45/bin/javap 1
+          update-alternatives --install /usr/bin/jar jar /usr/lib/jvm/jdk1.6.0_45/bin/jar 1
+          java -version
+
+      - name: Configurar Git e ferramenta Repo (versão Python 2)
         run: |
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
           git config --global color.ui false
           mkdir -p ~/bin
-          curl https://googleapis.com > ~/bin/repo
+          curl -s https://googleapis.com > ~/bin/repo
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: Inicializar e sincronizar fontes (CM 10.2 + goyawifi)
+      - name: Inicializar e sincronizar fontes (CM 10.2 + goya.xml)
         run: |
           mkdir -p ~/cm10.2/.repo/local_manifests
+          cp $GITHUB_WORKSPACE/goya.xml ~/cm10.2/.repo/local_manifests/goya.xml
           cd ~/cm10.2
-          repo init -u https://github.com -b cm-10.2 --depth=1
-          
-          # Cria o local_manifest com as árvores do goyawifi
-          cat << 'EOF' > .repo/local_manifests/goyawifi.xml
-          <?xml version="1.0" encoding="UTF-8"?>
-          <manifest>
-            <project name="ProjectT110/android_device_samsung_goyawifi" path="device/samsung/goyawifi" remote="github" revision="master" />
-            <project name="T110-android/android_kernel_samsung_goya" path="kernel/samsung/goya" remote="github" revision="master" />
-            <project name="T110-android/android_vendor_samsung_goya" path="vendor/samsung/goya" remote="github" revision="master" />
-          </manifest>
-          EOF
-          
-          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+          ~/bin/repo init -u https://github.com -b cm-10.2 --depth=1
+          ~/bin/repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
 
-      - name: Compilar a ROM
+      - name: Compilar a ROM (CM 10.2)
         run: |
           cd ~/cm10.2
           export USE_CCACHE=1
+          export JAVA_HOME=/usr/lib/jvm/jdk1.6.0_45
+          export PATH=$JAVA_HOME/bin:$PATH
           source build/envsetup.sh
           lunch cm_goyawifi-userdebug
           mka bacon -j$(nproc --all)
