@@ -1,20 +1,11 @@
-?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <manifest>
-  <remote name="samsung-goya"
-          fetch="https://github.com/samsung-goya/"
-          revision="cm-13.0" />
+  <!-- Árvore de dispositivo (Device Tree) do Galaxy Tab 3 Lite Wi-Fi (SM-T110) -->
+  <project name="ProjectT110/android_device_samsung_goyawifi" path="device/samsung/goyawifi" remote="github" revision="master" />
 
-  <!-- Kernel base do goyawifi -->
-  <project path="kernel/samsung/goyawifi"
-           name="android_kernel_samsung_goyawifi"
-           remote="samsung-goya" />
+  <!-- Código-fonte do Kernel (Chipset Marvell PXA986/PXA988) -->
+  <project name="T110-android/android_kernel_samsung_goya" path="kernel/samsung/goya" remote="github" revision="master" />
 
-  <!-- Ajuste o 'name' e o 'path' conforme os repositórios exatos de device e vendor -->
-  <project path="device/samsung/goyawifi"
-           name="android_device_samsung_goyawifi"
-           remote="samsung-goya" />
-
-  <project path="vendor/samsung/goyawifi"
-           name="android_vendor_samsung_goyawifi"
-           remote="samsung-goya" />
+  <!-- Arquivos proprietários (Vendor Blobs: Wi-Fi, Áudio, GPU Vivante, etc.) -->
+  <project name="T110-android/android_vendor_samsung_goya" path="vendor/samsung/goya" remote="github" revision="master" />
 </manifest>
