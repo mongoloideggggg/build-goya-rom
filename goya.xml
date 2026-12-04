@@ -1,35 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
+    <!-- Remotes -->
+    <remote name="github" fetch="https://github.com/" />
 
-  <!-- Remotes do dispositivo (ajuste para o seu usuário/organização no GitHub) -->
-  <remote  name="goya"
-           fetch="https://github.com/SEU_USUARIO_OU_ORG/"
-           revision="cm-10.2" />
+    <!-- Device Tree (Common + Goyawifi) -->
+    <project path="device/samsung/goya-common" name="T110-android/android_device_samsung_goya-common" remote="github" revision="cm-11.0" />
+    <project path="device/samsung/goyawifi" name="T110-android/android_device_samsung_goyawifi" remote="github" revision="cm-11.0" />
 
-  <!-- Device tree do Samsung Galaxy Tab 3 Lite Wi-Fi (SM-T110 / goyawifi) -->
-  <project path="device/samsung/goyawifi"
-           name="android_device_samsung_goyawifi"
-           remote="goya"
-           revision="cm-10.2" />
+    <!-- Kernel Marvell PXA986 -->
+    <project path="kernel/samsung/goya" name="T110-android/android_kernel_samsung_goya" remote="github" revision="cm-11.0" />
 
-  <!-- Kernel do goyawifi (Marvell PXA986) -->
-  <project path="kernel/samsung/goyawifi"
-           name="android_kernel_samsung_goyawifi"
-           remote="goya"
-           revision="cm-10.2" />
+    <!-- Vendor Blobs -->
+    <project path="vendor/samsung/goya" name="T110-android/android_vendor_samsung_goya" remote="github" revision="cm-11.0" />
 
-  <!-- Vendor blobs do goyawifi -->
-  <project path="vendor/samsung/goyawifi"
-           name="proprietary_vendor_samsung_goyawifi"
-           remote="goya"
-           revision="cm-10.2" />
-
-  <!-- Repositórios adicionais exigidos pelo device tree (ex.: hardware/marvell), se necessário -->
-  <!--
-  <project path="hardware/marvell"
-           name="android_hardware_marvell"
-           remote="goya"
-           revision="cm-10.2" />
-  -->
-
+    <!-- Hardware Samsung (necessário para alguns headers e OMX) -->
+    <project path="hardware/samsung" name="CyanogenMod/android_hardware_samsung" remote="github" revision="cm-10.2" />
 </manifest>
