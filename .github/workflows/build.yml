@@ -1,14 +1,15 @@
 name: Build CM 10.2 goyawifi
 
 on:
-  workflow_dispatch: # Permite iniciar a compilação manualmente na aba Actions
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
 
 jobs:
   build:
     runs-on: ubuntu-22.04
-    container:
-      image: ubuntu:16.04
-      options: --privileged
 
     steps:
       - name: Clonar repositório atual (para pegar o goya.xml)
@@ -16,60 +17,66 @@ jobs:
 
       - name: Limpar espaço em disco do runner
         run: |
-          rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /etc/llvmlab /tmp/*
+          sudo apt-get clean
           df -h
 
       - name: Instalar dependências legadas e JDK 6
         run: |
-          apt-get update
-          apt-get install -y wget curl git-core gnupg flex bison gperf build-essential zip zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z-dev ccache libgl1-mesa-dev libxml2-utils xsltproc unzip python2.7 bc ca-certificates
-          ln -sf /usr/bin/python2.7 /usr/bin/python
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git-core curl python2 python-is-python2 \
+            bc bison build-essential flex g++-multilib gcc-multilib \
+            gperf lib32ncurses5-dev lib32readline-dev lib32z1-dev \
+            libesd0-dev liblz4-tool libncurses5-dev libsdl1.2-dev \
+            libssl-dev libwxgtk3.0-gtk3-dev libxml2 libxml2-utils \
+            lzop maven openjdk-6-jdk pngcrush schedtool squashfs-tools \
+            unzip xsltproc zip zlib1g-dev || true
 
-          # Baixa e instala o JDK 6 manualmente (necessário para Android 4.3)
-          mkdir -p /usr/lib/jvm
-          wget -q https://github.com
-          chmod +x jdk-6u45-linux-x64.bin
-          ./jdk-6u45-linux-x64.bin > /dev/null
-          mv jdk1.6.0_45 /usr/lib/jvm/
-          rm -f jdk-6u45-linux-x64.bin
+          # Garante que /usr/bin/python aponte para python2
+          if command -v python2 >/dev/null 2>&1; then
+            sudo ln -sf "$(command -v python2)" /usr/local/bin/python
+          fi
 
-          update-alternatives --install /usr/bin/java java /usr/lib/jvm/jdk1.6.0_45/bin/java 1
-          update-alternatives --install /usr/bin/javac javac /usr/lib/jvm/jdk1.6.0_45/bin/javac 1
-          update-alternatives --install /usr/bin/javap javap /usr/lib/jvm/jdk1.6.0_45/bin/javap 1
-          update-alternatives --install /usr/bin/jar jar /usr/lib/jvm/jdk1.6.0_45/bin/jar 1
           java -version
+          python --version
 
       - name: Configurar Git e ferramenta Repo (versão Python 2)
         run: |
-          git config --global user.name "GitHub Actions"
-          git config --global user.email "actions@github.com"
+          git config --global user.name "ROM Builder"
+          git config --global user.email "builder@example.com"
           git config --global color.ui false
+
           mkdir -p ~/bin
-          curl -s https://googleapis.com > ~/bin/repo
-          chmod a+x ~/bin/repo
-          echo "$HOME/bin" >> $GITHUB_PATH
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo-1 > ~/bin/repo
+          chmod a+rx ~/bin/repo
+          echo "$HOME/bin" >> "$GITHUB_PATH"
 
       - name: Inicializar e sincronizar fontes (CM 10.2 + goya.xml)
         run: |
-          mkdir -p ~/cm10.2/.repo/local_manifests
-          cp $GITHUB_WORKSPACE/goya.xml ~/cm10.2/.repo/local_manifests/goya.xml
-          cd ~/cm10.2
-          ~/bin/repo init -u https://github.com -b cm-10.2 --depth=1
-          ~/bin/repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+          mkdir -p ~/android/cm102/.repo/local_manifests
+          cp "${{ github.workspace }}/goya.xml" ~/android/cm102/.repo/local_manifests/goya.xml
+
+          cd ~/android/cm102
+          repo init -u https://github.com/CyanogenMod/android.git -b cm-10.2 --depth=1
+          repo sync -j4 -c --force-sync --no-tags
 
       - name: Compilar a ROM (CM 10.2)
+        env:
+          USE_CCACHE: "1"
+          CCACHE_DIR: "/home/runner/.ccache"
+          JACK_SERVER_VM_ARGUMENTS: "-Xmx4g -XX:+UseConcMarkSweepGC"
         run: |
-          cd ~/cm10.2
-          export USE_CCACHE=1
-          export JAVA_HOME=/usr/lib/jvm/jdk1.6.0_45
-          export PATH=$JAVA_HOME/bin:$PATH
+          cd ~/android/cm102
           source build/envsetup.sh
           lunch cm_goyawifi-userdebug
-          mka bacon -j$(nproc --all)
+          mka bacon -j"$(nproc)"
 
       - name: Fazer upload da ROM compilada
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: cm-10.2-goyawifi
-          path: ~/cm10.2/out/target/product/goyawifi/cm-10.2-*.zip
-          
+          name: cm-10.2-goyawifi-zip
+          path: ~/android/cm102/out/target/product/goyawifi/cm-10.2-*.zip
+          if-no-files-found: warn
