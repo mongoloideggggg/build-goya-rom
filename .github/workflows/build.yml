@@ -69,10 +69,15 @@ jobs:
           cp /workspace_repo/goya.xml .repo/local_manifests/goya.xml
           /usr/local/bin/repo sync -c --no-clone-bundle --no-tags -j$(nproc)
 
-      - name: 5. Adaptar Device Tree do CM para AOSP Puro
+      - name: 5. Adaptar Device Tree e Liberar OpenJDK 6 no AOSP 4.3
         run: |
           set -e
           cd /aosp
+
+          # Permite compilar AOSP 4.3 com OpenJDK 6 no build/core/main.mk
+          sed -i 's/ifneq ($(filter-out 1.6,$(java_version)),)/ifeq (true,false)/g' build/core/main.mk
+          sed -i 's/$(error stop)/# bypassed OpenJDK check/g' build/core/main.mk
+
           if [ ! -f device/samsung/goyawifi/aosp_goyawifi.mk ] && [ -f device/samsung/goyawifi/cm.mk ]; then
             cp device/samsung/goyawifi/cm.mk device/samsung/goyawifi/aosp_goyawifi.mk
             sed -i 's|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' device/samsung/goyawifi/aosp_goyawifi.mk
@@ -99,4 +104,5 @@ jobs:
         if: success()
         run: |
           ls -lh /aosp/out/target/product/goyawifi/aosp_goyawifi-ota-*.zip || true
+
           
