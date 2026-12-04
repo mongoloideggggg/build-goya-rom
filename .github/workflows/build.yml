@@ -35,19 +35,18 @@ jobs:
           update-java-alternatives -s java-1.6.0-openjdk-amd64 || true
           df -h
 
-      - name: 2. Clonar Repositório (sem actions/checkout Node24)
+      - name: 2. Clonar Repositório
         run: |
           set -e
           rm -rf /workspace_repo
           git clone --depth=1 "https://github.com/${{ github.repository }}.git" /workspace_repo
 
-      - name: 3. Configurar Ferramenta Repo e Git
+      - name: 3. Instalar Ferramenta Repo (Python 2.7) e Configurar Git
         run: |
           set -e
-          mkdir -p ~/bin
-          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo-1 > ~/bin/repo
-          chmod a+x ~/bin/repo
-          export PATH=~/bin:$PATH
+          curl -fL https://gerrit.googlesource.com/git-repo/+/refs/heads/repo-1/repo?format=TEXT | base64 -d > /usr/local/bin/repo
+          chmod 755 /usr/local/bin/repo
+          /usr/local/bin/repo --version || true
           git config --global user.name "GitHub Builder"
           git config --global user.email "builder@github.com"
           git config --global color.ui false
@@ -55,13 +54,12 @@ jobs:
       - name: 4. Sincronizar Código-Fonte AOSP 4.3 + Local Manifest
         run: |
           set -e
-          export PATH=~/bin:$PATH
           mkdir -p /aosp
           cd /aosp
-          repo init -u https://android.googlesource.com/platform/manifest -b android-4.3_r3.1 --depth=1
+          /usr/local/bin/repo init -u https://android.googlesource.com/platform/manifest -b android-4.3_r3.1 --depth=1
           mkdir -p .repo/local_manifests
           cp /workspace_repo/goya.xml .repo/local_manifests/goya.xml
-          repo sync -c --no-clone-bundle --no-tags -j$(nproc)
+          /usr/local/bin/repo sync -c --no-clone-bundle --no-tags -j$(nproc)
 
       - name: 5. Adaptar Device Tree do CM para AOSP Puro
         run: |
@@ -75,11 +73,12 @@ jobs:
           fi
 
       - name: 6. Compilar AOSP 4.3 (otapackage)
+        shell: bash
         run: |
           set -e
           cd /aosp
           export JAVA_HOME=/usr/lib/jvm/java-6-openjdk-amd64
-          export PATH=$JAVA_HOME/bin:~/bin:$PATH
+          export PATH=/usr/local/bin:$JAVA_HOME/bin:$PATH
           export USE_CCACHE=1
           source build/envsetup.sh
           lunch aosp_goyawifi-userdebug
@@ -88,7 +87,7 @@ jobs:
           fi
           make -j$(nproc) otapackage
 
-      - name: 7. Upload do ZIP Compilado (via curl/API ou artifact)
+      - name: 7. Verificar ZIP Compilado
         if: success()
         run: |
           ls -lh /aosp/out/target/product/goyawifi/aosp_goyawifi-ota-*.zip || true
