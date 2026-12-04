@@ -44,14 +44,14 @@ jobs:
           python3 --version || true
           java -version || true
 
-      - name: Configurar Git e ferramenta Repo
+      - name: Configurar Git e ferramenta Repo (compatível com Python 2)
         run: |
           git config --global user.name "ROM Builder"
           git config --global user.email "builder@example.com"
           git config --global color.ui false
 
           mkdir -p ~/bin
-          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          curl -s https://raw.githubusercontent.com/GerritCodeReview/git-repo/v1.12.38/repo > ~/bin/repo
           chmod a+rx ~/bin/repo
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
@@ -61,12 +61,8 @@ jobs:
           cp "${{ github.workspace }}/goya.xml" ~/android/cm102/.repo/local_manifests/goya.xml
 
           cd ~/android/cm102
-          # Tenta inicializar o repo fixando uma revisão compatível com Python 2;
-          # se a tag antiga não existir no espelho remoto, faz fallback para o repo padrão.
-          repo init -u https://github.com/CyanogenMod/android.git -b cm-10.2 --repo-rev=v1.13.10 --depth=1 || \
-            repo init -u https://github.com/CyanogenMod/android.git -b cm-10.2 --depth=1
-
-          repo sync -j4 -c --force-sync --no-tags
+          python2 ~/bin/repo init -u https://github.com/CyanogenMod/android.git -b cm-10.2 --repo-rev=v1.12.38 --depth=1
+          python2 ~/bin/repo sync -j4 -c --force-sync --no-tags
 
       - name: Compilar a ROM (CM 10.2)
         env:
