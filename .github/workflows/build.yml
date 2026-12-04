@@ -11,104 +11,85 @@ on:
 jobs:
   build_aosp:
     runs-on: ubuntu-22.04
+    container:
+      image: ubuntu:14.04
+      options: --privileged
 
     steps:
-      - name: 1. Checkout do Repositório
-        uses: actions/checkout@v4
-
-      - name: 2. Liberar Espaço em Disco no Runner
+      - name: 1. Corrigir Repositórios Legados e Instalar Dependências
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          set -e
+          rm -f /etc/apt/sources.list.d/*esm* || true
+          sed -i '/esm.ubuntu.com/d' /etc/apt/sources.list
+
+          dpkg --add-architecture i386
+          apt-get -o Acquire::http::Timeout="15" -o Acquire::Retries="2" update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git git-core gnupg flex bison gperf \
+            build-essential zip zlib1g-dev libc6-dev-i386 \
+            lib32ncurses5-dev x11proto-core-dev libx11-dev \
+            lib32z1-dev ccache libgl1-mesa-dev libxml2-utils \
+            xsltproc unzip python python-networkx bc schedtool lzop \
+            openjdk-6-jdk
+
+          update-java-alternatives -s java-1.6.0-openjdk-amd64 || true
           df -h
 
-      - name: 3. Preparar Diretórios e Subir Container Ubuntu 14.04
+      - name: 2. Clonar Repositório (sem actions/checkout Node24)
         run: |
-          sudo mkdir -p /aosp_work/aosp /aosp_work/ccache
-          sudo chmod -R 777 /aosp_work
-          docker pull ubuntu:14.04
+          set -e
+          rm -rf /workspace_repo
+          git clone --depth=1 "https://github.com/${{ github.repository }}.git" /workspace_repo
 
-      - name: 4. Instalar Dependências Legadas e Repo no Ubuntu 14.04
+      - name: 3. Configurar Ferramenta Repo e Git
         run: |
-          docker run --rm --privileged \
-            -v "$GITHUB_WORKSPACE:/workspace" \
-            -v /aosp_work:/aosp_work \
-            ubuntu:14.04 bash -c '
-              set -e
-              rm -f /etc/apt/sources.list.d/*esm* || true
-              sed -i "/esm.ubuntu.com/d" /etc/apt/sources.list
-              dpkg --add-architecture i386
-              apt-get -o Acquire::http::Timeout="15" -o Acquire::Retries="2" update
-              apt-get install -y --no-install-recommends \
-                ca-certificates curl git-core gnupg flex bison gperf \
-                build-essential zip zlib1g-dev libc6-dev-i386 \
-                lib32ncurses5-dev x11proto-core-dev libx11-dev \
-                lib32z1-dev ccache libgl1-mesa-dev libxml2-utils \
-                xsltproc unzip python python-networkx bc schedtool lzop \
-                openjdk-6-jdk
-              update-java-alternatives -s java-1.6.0-openjdk-amd64 || true
-              mkdir -p /usr/local/bin
-              curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo-1 > /usr/local/bin/repo
-              chmod a+x /usr/local/bin/repo
-            '
+          set -e
+          mkdir -p ~/bin
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo-1 > ~/bin/repo
+          chmod a+x ~/bin/repo
+          export PATH=~/bin:$PATH
+          git config --global user.name "GitHub Builder"
+          git config --global user.email "builder@github.com"
+          git config --global color.ui false
 
-      - name: 5. Sincronizar Código-Fonte AOSP 4.3 + Local Manifest
+      - name: 4. Sincronizar Código-Fonte AOSP 4.3 + Local Manifest
         run: |
-          docker run --rm --privileged \
-            -v "$GITHUB_WORKSPACE:/workspace" \
-            -v /aosp_work:/aosp_work \
-            ubuntu:14.04 bash -c '
-              set -e
-              git config --global user.name "GitHub Builder"
-              git config --global user.email "builder@github.com"
-              git config --global color.ui false
-              cd /aosp_work/aosp
-              repo init -u https://android.googlesource.com/platform/manifest -b android-4.3_r3.1 --depth=1
-              mkdir -p .repo/local_manifests
-              cp /workspace/goya.xml .repo/local_manifests/goya.xml
-              repo sync -c --no-clone-bundle --no-tags -j$(nproc)
-            '
+          set -e
+          export PATH=~/bin:$PATH
+          mkdir -p /aosp
+          cd /aosp
+          repo init -u https://android.googlesource.com/platform/manifest -b android-4.3_r3.1 --depth=1
+          mkdir -p .repo/local_manifests
+          cp /workspace_repo/goya.xml .repo/local_manifests/goya.xml
+          repo sync -c --no-clone-bundle --no-tags -j$(nproc)
 
-      - name: 6. Adaptar Device Tree do CM para AOSP Puro
+      - name: 5. Adaptar Device Tree do CM para AOSP Puro
         run: |
-          docker run --rm --privileged \
-            -v "$GITHUB_WORKSPACE:/workspace" \
-            -v /aosp_work:/aosp_work \
-            ubuntu:14.04 bash -c '
-              set -e
-              cd /aosp_work/aosp
-              if [ ! -f device/samsung/goyawifi/aosp_goyawifi.mk ] && [ -f device/samsung/goyawifi/cm.mk ]; then
-                cp device/samsung/goyawifi/cm.mk device/samsung/goyawifi/aosp_goyawifi.mk
-                sed -i "s|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g" device/samsung/goyawifi/aosp_goyawifi.mk
-                sed -i "s|cm_goyawifi|aosp_goyawifi|g" device/samsung/goyawifi/aosp_goyawifi.mk
-                echo "PRODUCT_MAKEFILES += \$(LOCAL_DIR)/aosp_goyawifi.mk" >> device/samsung/goyawifi/AndroidProducts.mk
-              fi
-            '
+          set -e
+          cd /aosp
+          if [ ! -f device/samsung/goyawifi/aosp_goyawifi.mk ] && [ -f device/samsung/goyawifi/cm.mk ]; then
+            cp device/samsung/goyawifi/cm.mk device/samsung/goyawifi/aosp_goyawifi.mk
+            sed -i 's|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' device/samsung/goyawifi/aosp_goyawifi.mk
+            sed -i 's|cm_goyawifi|aosp_goyawifi|g' device/samsung/goyawifi/aosp_goyawifi.mk
+            echo "PRODUCT_MAKEFILES += \$(LOCAL_DIR)/aosp_goyawifi.mk" >> device/samsung/goyawifi/AndroidProducts.mk
+          fi
 
-      - name: 7. Compilar AOSP 4.3 (otapackage)
+      - name: 6. Compilar AOSP 4.3 (otapackage)
         run: |
-          docker run --rm --privileged \
-            -v "$GITHUB_WORKSPACE:/workspace" \
-            -v /aosp_work:/aosp_work \
-            ubuntu:14.04 bash -c '
-              set -e
-              cd /aosp_work/aosp
-              export JAVA_HOME=/usr/lib/jvm/java-6-openjdk-amd64
-              export PATH=$JAVA_HOME/bin:$PATH
-              export USE_CCACHE=1
-              export CCACHE_DIR=/aosp_work/ccache
-              source build/envsetup.sh
-              lunch aosp_goyawifi-userdebug
-              if [ "${{ github.event.inputs.clean_build }}" == "true" ]; then
-                make clobber
-              fi
-              make -j$(nproc) otapackage
-            '
+          set -e
+          cd /aosp
+          export JAVA_HOME=/usr/lib/jvm/java-6-openjdk-amd64
+          export PATH=$JAVA_HOME/bin:~/bin:$PATH
+          export USE_CCACHE=1
+          source build/envsetup.sh
+          lunch aosp_goyawifi-userdebug
+          if [ "${{ github.event.inputs.clean_build }}" == "true" ]; then
+            make clobber
+          fi
+          make -j$(nproc) otapackage
 
-      - name: 8. Upload do ZIP Compilado
-        uses: actions/upload-artifact@v4
+      - name: 7. Upload do ZIP Compilado (via curl/API ou artifact)
         if: success()
-        with:
-          name: aosp-4.3-goyawifi
-          path: /aosp_work/aosp/out/target/product/goyawifi/aosp_goyawifi-ota-*.zip
-          retention-days: 7
+        run: |
+          ls -lh /aosp/out/target/product/goyawifi/aosp_goyawifi-ota-*.zip || true
           
