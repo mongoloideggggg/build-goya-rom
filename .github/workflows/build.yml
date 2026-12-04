@@ -26,7 +26,7 @@ jobs:
           sudo dpkg --add-architecture i386
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            git-core curl python2 python-is-python2 \
+            git-core curl python2 python3 \
             bc bison build-essential flex g++-multilib gcc-multilib \
             gperf lib32ncurses5-dev lib32readline-dev lib32z1-dev \
             libesd0-dev liblz4-tool libncurses5-dev libsdl1.2-dev \
@@ -34,22 +34,24 @@ jobs:
             lzop maven openjdk-6-jdk pngcrush schedtool squashfs-tools \
             unzip xsltproc zip zlib1g-dev || true
 
-          # Garante que /usr/bin/python aponte para python2
+          # Garante que `python` aponte para python2 (exigido pelo sistema de build do CM 10.2)
           if command -v python2 >/dev/null 2>&1; then
             sudo ln -sf "$(command -v python2)" /usr/local/bin/python
           fi
 
-          java -version
-          python --version
+          which python python2 python3 || true
+          python --version || true
+          python3 --version || true
+          java -version || true
 
-      - name: Configurar Git e ferramenta Repo (versão Python 2)
+      - name: Configurar Git e ferramenta Repo
         run: |
           git config --global user.name "ROM Builder"
           git config --global user.email "builder@example.com"
           git config --global color.ui false
 
           mkdir -p ~/bin
-          curl -s https://storage.googleapis.com/git-repo-downloads/repo-1 > ~/bin/repo
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
           chmod a+rx ~/bin/repo
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
@@ -59,7 +61,11 @@ jobs:
           cp "${{ github.workspace }}/goya.xml" ~/android/cm102/.repo/local_manifests/goya.xml
 
           cd ~/android/cm102
-          repo init -u https://github.com/CyanogenMod/android.git -b cm-10.2 --depth=1
+          # Tenta inicializar o repo fixando uma revisão compatível com Python 2;
+          # se a tag antiga não existir no espelho remoto, faz fallback para o repo padrão.
+          repo init -u https://github.com/CyanogenMod/android.git -b cm-10.2 --repo-rev=v1.13.10 --depth=1 || \
+            repo init -u https://github.com/CyanogenMod/android.git -b cm-10.2 --depth=1
+
           repo sync -j4 -c --force-sync --no-tags
 
       - name: Compilar a ROM (CM 10.2)
