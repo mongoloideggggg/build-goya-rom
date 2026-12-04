@@ -9,67 +9,63 @@ on:
         default: 'false'
 
 jobs:
+  limpar_host:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Liberar Espaço em Disco no Runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
   build_aosp:
+    needs: limpar_host
     runs-on: ubuntu-22.04
     container:
       image: ubuntu:14.04
       options: --privileged
 
     steps:
-      - name: 1. Liberar Espaço em Disco no Host/Container
+      - name: 1. Corrigir Repositórios Legados e Instalar Dependências
         run: |
-          df -h
-          apt-get update
-          apt-get install -y curl git wget ca-certificates
-
-      - name: 2. Instalar Dependências Legadas (AOSP 4.3 + JDK 6)
-        run: |
+          rm -f /etc/apt/sources.list.d/*esm* || true
+          sed -i '/esm.ubuntu.com/d' /etc/apt/sources.list
           dpkg --add-architecture i386
-          apt-get update
+          apt-get -o Acquire::http::Timeout="15" -o Acquire::Retries="2" update
           apt-get install -y --no-install-recommends \
-            git-core gnupg flex bison gperf build-essential \
-            zip curl zlib1g-dev libc6-dev-i386 lib32ncurses5-dev \
-            x11proto-core-dev libx11-dev lib32z1-dev ccache \
-            libgl1-mesa-dev libxml2-utils xsltproc unzip \
-            python python-networkx bc schedtool lzop
-
-          # Instalar OpenJDK 6 / Oracle JDK 6 (necessário para Android 4.3)
-          apt-get install -y openjdk-6-jdk
+            ca-certificates curl git-core gnupg flex bison gperf \
+            build-essential zip zlib1g-dev libc6-dev-i386 \
+            lib32ncurses5-dev x11proto-core-dev libx11-dev \
+            lib32z1-dev ccache libgl1-mesa-dev libxml2-utils \
+            xsltproc unzip python python-networkx bc schedtool lzop \
+            openjdk-6-jdk
           update-java-alternatives -s java-1.6.0-openjdk-amd64 || true
+          df -h
 
-      - name: 3. Configurar Ferramenta Repo e Git
+      - name: 2. Configurar Ferramenta Repo e Git
         run: |
           mkdir -p ~/bin
-          curl https://storage.googleapis.com/git-repo-downloads/repo-1 > ~/bin/repo
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo-1 > ~/bin/repo
           chmod a+x ~/bin/repo
-          export PATH=~/bin:$PATH
           git config --global user.name "GitHub Builder"
           git config --global user.email "builder@github.com"
           git config --global color.ui false
 
-      - name: 4. Checkout do Repositório (para pegar goya.xml)
+      - name: 3. Checkout do Repositório
         uses: actions/checkout@v4
 
-      - name: 5. Sincronizar Código-Fonte AOSP 4.3 + Local Manifest
+      - name: 4. Sincronizar Código-Fonte AOSP 4.3 + Local Manifest
         run: |
           export PATH=~/bin:$PATH
           mkdir -p /aosp
           cd /aosp
-
-          # Inicializa AOSP 4.3.1 (Jelly Bean MR2)
           repo init -u https://android.googlesource.com/platform/manifest -b android-4.3_r3.1 --depth=1
-
-          # Copia o local manifest goya.xml
           mkdir -p .repo/local_manifests
           cp $GITHUB_WORKSPACE/goya.xml .repo/local_manifests/goya.xml
-
-          # Sincroniza com shallow clone para economizar disco e tempo
           repo sync -c --no-clone-bundle --no-tags -j$(nproc)
 
-      - name: 6. Adaptar Device Tree do CM para AOSP Puro
+      - name: 5. Adaptar Device Tree do CM para AOSP Puro
         run: |
           cd /aosp
-          # Cria o makefile aosp_goyawifi.mk caso a tree só tenha cm.mk
           if [ ! -f device/samsung/goyawifi/aosp_goyawifi.mk ]; then
             cp device/samsung/goyawifi/cm.mk device/samsung/goyawifi/aosp_goyawifi.mk
             sed -i 's|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' device/samsung/goyawifi/aosp_goyawifi.mk
@@ -77,24 +73,20 @@ jobs:
             echo "PRODUCT_MAKEFILES += \$(LOCAL_DIR)/aosp_goyawifi.mk" >> device/samsung/goyawifi/AndroidProducts.mk
           fi
 
-      - name: 7. Compilar AOSP 4.3 (otapackage)
+      - name: 6. Compilar AOSP 4.3 (otapackage)
         run: |
           cd /aosp
           export JAVA_HOME=/usr/lib/jvm/java-6-openjdk-amd64
           export PATH=$JAVA_HOME/bin:~/bin:$PATH
           export USE_CCACHE=1
-
           source build/envsetup.sh
           lunch aosp_goyawifi-userdebug
-
           if [ "${{ github.event.inputs.clean_build }}" == "true" ]; then
             make clobber
           fi
-
-          # Compila o pacote flashável (.zip) para TWRP
           make -j$(nproc) otapackage
 
-      - name: 8. Upload do ZIP Compilado (Artifact)
+      - name: 7. Upload do ZIP Compilado
         uses: actions/upload-artifact@v4
         if: success()
         with:
