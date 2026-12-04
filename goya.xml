@@ -13,6 +13,7 @@
     <!-- Vendor Blobs -->
     <project path="vendor/samsung/goya" name="T110-android/android_vendor_samsung_goya" remote="github" revision="cm-11.0" />
 
-    <!-- Hardware Samsung (necessário para alguns headers e OMX) -->
+    <!-- Hardware Samsung -->
     <project path="hardware/samsung" name="CyanogenMod/android_hardware_samsung" remote="github" revision="cm-10.2" />
 </manifest>
+
