@@ -13,17 +13,25 @@ jobs:
     runs-on: ubuntu-22.04
     container:
       image: ubuntu:14.04
-      options: --privileged
+      options: --privileged --ulimit nofile=65536:65536
 
     steps:
       - name: 1. Corrigir Repositórios Legados e Instalar Dependências
         run: |
           set -e
+          export DEBIAN_FRONTEND=noninteractive
           rm -f /etc/apt/sources.list.d/*esm* || true
           sed -i '/esm.ubuntu.com/d' /etc/apt/sources.list
+          rm -rf /var/lib/apt/lists/*
 
           dpkg --add-architecture i386
-          apt-get -o Acquire::http::Timeout="15" -o Acquire::Retries="2" update
+          apt-get -o Acquire::http::Timeout="15" \
+                  -o Acquire::Retries="2" \
+                  -o APT::Cache-Start=200000000 \
+                  -o APT::Cache-Grow=10000000 \
+                  -o APT::Cache-Limit=400000000 \
+                  update
+
           apt-get install -y --no-install-recommends \
             ca-certificates curl git git-core gnupg flex bison gperf \
             build-essential zip zlib1g-dev libc6-dev-i386 \
@@ -44,7 +52,7 @@ jobs:
       - name: 3. Instalar Ferramenta Repo (Python 2.7) e Configurar Git
         run: |
           set -e
-          curl -fL https://gerrit.googlesource.com/git-repo/+/refs/heads/repo-1/repo?format=TEXT | base64 -d > /usr/local/bin/repo
+          curl -fL "https://gerrit.googlesource.com/git-repo/+/refs/heads/repo-1/repo?format=TEXT" | base64 -d > /usr/local/bin/repo
           chmod 755 /usr/local/bin/repo
           /usr/local/bin/repo --version || true
           git config --global user.name "GitHub Builder"
