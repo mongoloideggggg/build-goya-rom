@@ -69,7 +69,7 @@ jobs:
           cp /workspace_repo/goya.xml .repo/local_manifests/goya.xml
           /usr/local/bin/repo sync -c --no-clone-bundle --no-tags -j$(nproc)
 
-      - name: 5. Configurar Kernel no BoardConfig, Adaptar Device Tree e Liberar OpenJDK 6
+      - name: 5. Adaptar Device Tree e Liberar OpenJDK 6
         run: |
           set -e
           cd /aosp
@@ -88,14 +88,10 @@ jobs:
             sed -i '/TARGET_PREBUILT_KERNEL/d' device/samsung/goyawifi/BoardConfig.mk
             sed -i '/TARGET_KERNEL_/d' device/samsung/goyawifi/BoardConfig.mk
             sed -i '/KERNEL_TOOLCHAIN/d' device/samsung/goyawifi/BoardConfig.mk
-            printf '%s\n' \
-              'TARGET_KERNEL_SOURCE := kernel/samsung/goyawifi' \
-              'TARGET_KERNEL_CONFIG := goyawifi_defconfig' \
-              'KERNEL_TOOLCHAIN := $(ANDROID_BUILD_TOP)/prebuilts/gcc/linux-x86/arm/arm-eabi-4.6/bin' \
-              'KERNEL_TOOLCHAIN_PREFIX := arm-eabi-' >> device/samsung/goyawifi/BoardConfig.mk
+            echo "TARGET_PREBUILT_KERNEL := device/samsung/goyawifi/kernel" >> device/samsung/goyawifi/BoardConfig.mk
           fi
 
-      - name: 6. Compilar AOSP 4.3 (otapackage)
+      - name: 6. Compilar Kernel e AOSP 4.3 (otapackage)
         shell: bash
         run: |
           set -e
@@ -105,9 +101,21 @@ jobs:
           export USE_CCACHE=1
           source build/envsetup.sh
           lunch aosp_goyawifi-userdebug
+
           if [ "${{ github.event.inputs.clean_build }}" == "true" ]; then
             make clobber
           fi
+
+          # Compila o kernel real a partir da fonte e copia o zImage para o caminho esperado pelo AOSP puro
+          export ARCH=arm
+          export SUBARCH=arm
+          export CROSS_COMPILE=/aosp/prebuilts/gcc/linux-x86/arm/arm-eabi-4.6/bin/arm-eabi-
+          DEFCONFIG=$(ls kernel/samsung/goyawifi/arch/arm/configs/*goya*defconfig 2>/dev/null | head -n 1 | xargs -r basename)
+          echo "Usando defconfig: ${DEFCONFIG:-goyawifi_defconfig}"
+          make -C kernel/samsung/goyawifi "${DEFCONFIG:-goyawifi_defconfig}"
+          make -C kernel/samsung/goyawifi -j$(nproc) zImage
+          cp kernel/samsung/goyawifi/arch/arm/boot/zImage device/samsung/goyawifi/kernel
+
           make -j$(nproc) otapackage
 
       - name: 7. Verificar ZIP Compilado
