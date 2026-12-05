@@ -39,16 +39,15 @@ jobs:
           chmod a+x /home/runner/bin/repo
           export PATH="/home/runner/bin:$PATH"
 
-          # Altere a branch (-b) conforme o alvo:
-          # Para Android 8.1 Go: android-8.1.0_r52
-          # Para Android 4.3: android-4.3_r2.2
           repo init --depth=1 -u https://android.googlesource.com/platform/manifest -b android-8.1.0_r52
           repo sync -c --no-clone-bundle --no-tags --force-sync -j$(nproc)
 
-      - name: 4. Adaptar Device Tree para AOSP 8.1 Go
+      - name: 4. Diagnóstico e adaptação da Device Tree para AOSP 8.1 Go
         run: |
           DEVICE_DIR="/home/runner/aosp/device/samsung/goyawifi"
+          echo "=== Diagnóstico de /home/runner/aosp/device/samsung/goyawifi ==="
           if [ -d "$DEVICE_DIR" ]; then
+            ls -la "$DEVICE_DIR"
             cd "$DEVICE_DIR"
 
             if [ -f "lineage.mk" ]; then
@@ -59,6 +58,10 @@ jobs:
 
             if [ -f "AndroidProducts.mk" ]; then
               sed -i 's/lineage\.mk/aosp_goyawifi.mk/g; s/cm\.mk/aosp_goyawifi.mk/g' AndroidProducts.mk
+              echo "=== AndroidProducts.mk ==="
+              cat AndroidProducts.mk
+            else
+              echo "AVISO: AndroidProducts.mk não encontrado!"
             fi
 
             if [ -f "aosp_goyawifi.mk" ]; then
@@ -67,11 +70,26 @@ jobs:
               sed -i 's|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' aosp_goyawifi.mk
               sed -i 's/lineage_goyawifi/aosp_goyawifi/g; s/cm_goyawifi/aosp_goyawifi/g' aosp_goyawifi.mk
 
+              if ! grep -q "PRODUCT_NAME := aosp_goyawifi" aosp_goyawifi.mk; then
+                echo 'PRODUCT_NAME := aosp_goyawifi' >> aosp_goyawifi.mk
+              fi
+              if ! grep -q "PRODUCT_DEVICE := goyawifi" aosp_goyawifi.mk; then
+                echo 'PRODUCT_DEVICE := goyawifi' >> aosp_goyawifi.mk
+              fi
+              if ! grep -q "PRODUCT_BRAND := samsung" aosp_goyawifi.mk; then
+                echo 'PRODUCT_BRAND := samsung' >> aosp_goyawifi.mk
+              fi
+
               if ! grep -q "go_defaults.mk" aosp_goyawifi.mk; then
                 echo "" >> aosp_goyawifi.mk
                 echo "# Habilita Android Go Edition (1GB RAM)" >> aosp_goyawifi.mk
                 echo '$(call inherit-product, build/target/product/go_defaults.mk)' >> aosp_goyawifi.mk
               fi
+
+              echo "=== aosp_goyawifi.mk ==="
+              cat aosp_goyawifi.mk
+            else
+              echo "AVISO: aosp_goyawifi.mk não encontrado!"
             fi
 
             if [ -f "BoardConfig.mk" ]; then
@@ -79,10 +97,16 @@ jobs:
                 echo "" >> BoardConfig.mk
                 echo "BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive" >> BoardConfig.mk
               fi
+              echo "=== Primeiras 80 linhas de BoardConfig.mk ==="
+              head -n 80 BoardConfig.mk
+            else
+              echo "AVISO: BoardConfig.mk não encontrado!"
             fi
+          else
+            echo "ERRO: Diretório $DEVICE_DIR não existe após repo sync!"
           fi
 
-      - name: 5. Compilar AOSP (com captura completa de erro no log)
+      - name: 5. Compilar AOSP (com teste de fallback em aosp_arm-userdebug)
         run: |
           docker run --rm -v /home/runner/aosp:/aosp -w /aosp ubuntu:18.04 bash -c "
             set +e
@@ -101,21 +125,31 @@ jobs:
             make -j\$(nproc) showcommands otapackage > /aosp/build.log 2>&1
             BUILD_EXIT=\$?
 
-            echo '=== LINHAS DE ERRO ENCONTRADAS ==='
-            grep -E '(make(\[.*\])?: \*\*\*|No rule to make target|Error [0-9]|error:|FAILED:|Stop\.)' /aosp/build.log | tail -n 40
+            if [ \$BUILD_EXIT -ne 0 ] && grep -q \"unknown target 'otapackage'\" /aosp/build.log; then
+              echo '=== FALLBACK: aosp_goyawifi falhou com unknown target otapackage; testando aosp_arm-userdebug ==='
+              lunch aosp_arm-userdebug
+              make -j\$(nproc) showcommands otapackage > /aosp/build_arm_test.log 2>&1
+              echo '=== LOG DO TESTE aosp_arm-userdebug ==='
+              tail -n 50 /aosp/build_arm_test.log
+            fi
 
-            echo '=== ÚLTIMAS 60 LINHAS DO BUILD.LOG ==='
+            echo '=== LINHAS DE ERRO ENCONTRADAS (aosp_goyawifi) ==='
+            grep -E '(make(\[.*\])?: \*\*\*|No rule to make target|unknown target|Error [0-9]|error:|FAILED:|Stop\.)' /aosp/build.log | tail -n 40
+
+            echo '=== ÚLTIMAS 60 LINHAS DO BUILD.LOG (aosp_goyawifi) ==='
             tail -n 60 /aosp/build.log
 
             exit \$BUILD_EXIT
           "
 
-      - name: 6. Enviar build.log em caso de falha
+      - name: 6. Enviar logs em caso de falha
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-goyawifi
-          path: /home/runner/aosp/build.log
+          name: build-logs-goyawifi
+          path: |
+            /home/runner/aosp/build.log
+            /home/runner/aosp/build_arm_test.log
           retention-days: 7
 
       - name: 7. Enviar ROM compilada (.zip) se houver sucesso
