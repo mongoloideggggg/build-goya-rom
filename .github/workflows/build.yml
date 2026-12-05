@@ -74,7 +74,6 @@ jobs:
           set -e
           cd /aosp
 
-          # Permite compilar AOSP 4.3 com OpenJDK 6 no build/core/main.mk
           sed -i 's/ifneq ($(filter-out 1.6,$(java_version)),)/ifeq (true,false)/g' build/core/main.mk
           sed -i 's/$(error stop)/# bypassed OpenJDK check/g' build/core/main.mk
 
@@ -89,12 +88,11 @@ jobs:
             sed -i '/TARGET_PREBUILT_KERNEL/d' device/samsung/goyawifi/BoardConfig.mk
             sed -i '/TARGET_KERNEL_/d' device/samsung/goyawifi/BoardConfig.mk
             sed -i '/KERNEL_TOOLCHAIN/d' device/samsung/goyawifi/BoardConfig.mk
-            cat << 'EOF' >> device/samsung/goyawifi/BoardConfig.mk
-TARGET_KERNEL_SOURCE := kernel/samsung/goyawifi
-TARGET_KERNEL_CONFIG := goyawifi_defconfig
-KERNEL_TOOLCHAIN := $(ANDROID_BUILD_TOP)/prebuilts/gcc/linux-x86/arm/arm-eabi-4.6/bin
-KERNEL_TOOLCHAIN_PREFIX := arm-eabi-
-EOF
+            printf '%s\n' \
+              'TARGET_KERNEL_SOURCE := kernel/samsung/goyawifi' \
+              'TARGET_KERNEL_CONFIG := goyawifi_defconfig' \
+              'KERNEL_TOOLCHAIN := $(ANDROID_BUILD_TOP)/prebuilts/gcc/linux-x86/arm/arm-eabi-4.6/bin' \
+              'KERNEL_TOOLCHAIN_PREFIX := arm-eabi-' >> device/samsung/goyawifi/BoardConfig.mk
           fi
 
       - name: 6. Compilar AOSP 4.3 (otapackage)
