@@ -24,20 +24,20 @@ jobs:
 
       - name: 3. Criar diretório de trabalho e preparar repo
         run: |
-          mkdir -p /mnt/aosp/.repo/local_manifests
+          mkdir -p /home/runner/aosp/.repo/local_manifests
           if [ -f "goya.xml" ]; then
-            cp goya.xml /mnt/aosp/.repo/local_manifests/goya.xml
+            cp goya.xml /home/runner/aosp/.repo/local_manifests/goya.xml
           fi
-          cd /mnt/aosp
+          cd /home/runner/aosp
 
           git config --global user.name "AOSP Builder"
           git config --global user.email "builder@example.com"
           git config --global color.ui false
 
-          mkdir -p ~/bin
-          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
-          chmod a+x ~/bin/repo
-          export PATH=~/bin:$PATH
+          mkdir -p /home/runner/bin
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo > /home/runner/bin/repo
+          chmod a+x /home/runner/bin/repo
+          export PATH="/home/runner/bin:$PATH"
 
           # Altere a branch (-b) conforme o alvo:
           # Para Android 8.1 Go: android-8.1.0_r52
@@ -47,7 +47,7 @@ jobs:
 
       - name: 4. Adaptar Device Tree para AOSP 8.1 Go
         run: |
-          DEVICE_DIR="/mnt/aosp/device/samsung/goyawifi"
+          DEVICE_DIR="/home/runner/aosp/device/samsung/goyawifi"
           if [ -d "$DEVICE_DIR" ]; then
             cd "$DEVICE_DIR"
 
@@ -84,7 +84,7 @@ jobs:
 
       - name: 5. Compilar AOSP (com captura completa de erro no log)
         run: |
-          docker run --rm -v /mnt/aosp:/aosp -w /aosp ubuntu:18.04 bash -c "
+          docker run --rm -v /home/runner/aosp:/aosp -w /aosp ubuntu:18.04 bash -c "
             set +e
             export DEBIAN_FRONTEND=noninteractive
             apt-get update && apt-get install -y -qq \
@@ -115,7 +115,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-log-goyawifi
-          path: /mnt/aosp/build.log
+          path: /home/runner/aosp/build.log
           retention-days: 7
 
       - name: 7. Enviar ROM compilada (.zip) se houver sucesso
@@ -123,6 +123,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AOSP-goyawifi-ROM
-          path: /mnt/aosp/out/target/product/goyawifi/*ota*.zip
+          path: /home/runner/aosp/out/target/product/goyawifi/*ota*.zip
           retention-days: 7
           
