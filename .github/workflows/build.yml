@@ -45,7 +45,21 @@ jobs:
       - name: 4. Diagnóstico e adaptação da Device Tree para AOSP 8.1 Go
         run: |
           DEVICE_DIR="/home/runner/aosp/device/samsung/goyawifi"
-          echo "=== Diagnóstico de /home/runner/aosp/device/samsung/goyawifi ==="
+          COMMON_DIR="/home/runner/aosp/device/samsung/goya-common"
+
+          echo "=== Verificando goya-common ==="
+          if [ -d "$COMMON_DIR" ]; then
+            ls -la "$COMMON_DIR"
+            find "$COMMON_DIR" -maxdepth 2 -name "*.mk" -exec sed -i \
+              -e 's|vendor/lineage/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' \
+              -e 's|vendor/lineage/config/common.mk|build/target/product/full_base.mk|g' \
+              -e 's|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' \
+              -e 's/lineage_goyawifi/aosp_goyawifi/g; s/cm_goyawifi/aosp_goyawifi/g' {} +
+          else
+            echo "AVISO: $COMMON_DIR não encontrado (BoardConfig.mk inclui goya-common)."
+          fi
+
+          echo "=== Diagnóstico de $DEVICE_DIR ==="
           if [ -d "$DEVICE_DIR" ]; then
             ls -la "$DEVICE_DIR"
             cd "$DEVICE_DIR"
@@ -65,10 +79,11 @@ jobs:
             fi
 
             if [ -f "aosp_goyawifi.mk" ]; then
-              sed -i 's|vendor/lineage/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' aosp_goyawifi.mk
-              sed -i 's|vendor/lineage/config/common.mk|build/target/product/full_base.mk|g' aosp_goyawifi.mk
-              sed -i 's|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' aosp_goyawifi.mk
-              sed -i 's/lineage_goyawifi/aosp_goyawifi/g; s/cm_goyawifi/aosp_goyawifi/g' aosp_goyawifi.mk
+              sed -i \
+                -e 's|vendor/lineage/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' \
+                -e 's|vendor/lineage/config/common.mk|build/target/product/full_base.mk|g' \
+                -e 's|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' \
+                -e 's/lineage_goyawifi/aosp_goyawifi/g; s/cm_goyawifi/aosp_goyawifi/g' aosp_goyawifi.mk
 
               if ! grep -q "PRODUCT_NAME := aosp_goyawifi" aosp_goyawifi.mk; then
                 echo 'PRODUCT_NAME := aosp_goyawifi' >> aosp_goyawifi.mk
@@ -97,8 +112,6 @@ jobs:
                 echo "" >> BoardConfig.mk
                 echo "BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive" >> BoardConfig.mk
               fi
-              echo "=== Primeiras 80 linhas de BoardConfig.mk ==="
-              head -n 80 BoardConfig.mk
             else
               echo "AVISO: BoardConfig.mk não encontrado!"
             fi
@@ -119,16 +132,18 @@ jobs:
 
             export JACK_SERVER_VM_ARGUMENTS='-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx10g'
             export USE_CCACHE=0
+            rm -rf /aosp/out/build-*.ninja /aosp/out/soong
 
             source build/envsetup.sh
             lunch aosp_goyawifi-userdebug
-            make -j\$(nproc) showcommands otapackage > /aosp/build.log 2>&1
+            m -j\$(nproc) showcommands otapackage > /aosp/build.log 2>&1
             BUILD_EXIT=\$?
 
             if [ \$BUILD_EXIT -ne 0 ] && grep -q \"unknown target 'otapackage'\" /aosp/build.log; then
               echo '=== FALLBACK: aosp_goyawifi falhou com unknown target otapackage; testando aosp_arm-userdebug ==='
+              rm -rf /aosp/out/build-*.ninja /aosp/out/soong
               lunch aosp_arm-userdebug
-              make -j\$(nproc) showcommands otapackage > /aosp/build_arm_test.log 2>&1
+              m -j\$(nproc) showcommands otapackage > /aosp/build_arm_test.log 2>&1
               echo '=== LOG DO TESTE aosp_arm-userdebug ==='
               tail -n 50 /aosp/build_arm_test.log
             fi
