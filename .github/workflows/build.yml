@@ -69,7 +69,7 @@ jobs:
           cp /workspace_repo/goya.xml .repo/local_manifests/goya.xml
           /usr/local/bin/repo sync -c --no-clone-bundle --no-tags -j$(nproc)
 
-      - name: 5. Adaptar Device Tree e Liberar OpenJDK 6 no AOSP 4.3
+      - name: 5. Configurar Kernel no BoardConfig, Adaptar Device Tree e Liberar OpenJDK 6
         run: |
           set -e
           cd /aosp
@@ -83,6 +83,18 @@ jobs:
             sed -i 's|vendor/cm/config/common_full_tablet_wifionly.mk|build/target/product/full_base.mk|g' device/samsung/goyawifi/aosp_goyawifi.mk
             sed -i 's|cm_goyawifi|aosp_goyawifi|g' device/samsung/goyawifi/aosp_goyawifi.mk
             echo "PRODUCT_MAKEFILES += \$(LOCAL_DIR)/aosp_goyawifi.mk" >> device/samsung/goyawifi/AndroidProducts.mk
+          fi
+
+          if [ -f device/samsung/goyawifi/BoardConfig.mk ]; then
+            sed -i '/TARGET_PREBUILT_KERNEL/d' device/samsung/goyawifi/BoardConfig.mk
+            sed -i '/TARGET_KERNEL_/d' device/samsung/goyawifi/BoardConfig.mk
+            sed -i '/KERNEL_TOOLCHAIN/d' device/samsung/goyawifi/BoardConfig.mk
+            cat << 'EOF' >> device/samsung/goyawifi/BoardConfig.mk
+TARGET_KERNEL_SOURCE := kernel/samsung/goyawifi
+TARGET_KERNEL_CONFIG := goyawifi_defconfig
+KERNEL_TOOLCHAIN := $(ANDROID_BUILD_TOP)/prebuilts/gcc/linux-x86/arm/arm-eabi-4.6/bin
+KERNEL_TOOLCHAIN_PREFIX := arm-eabi-
+EOF
           fi
 
       - name: 6. Compilar AOSP 4.3 (otapackage)
@@ -104,5 +116,4 @@ jobs:
         if: success()
         run: |
           ls -lh /aosp/out/target/product/goyawifi/aosp_goyawifi-ota-*.zip || true
-
           
