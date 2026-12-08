@@ -1,84 +1,92 @@
-name: Build AOSP 8.1 Go (goyawifi)
+name: Build AOSP 4.2.2 goyawifi (SM-T110)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - master
+    inputs:
+      lunch_target:
+        description: "Alvo do lunch (depende da sua device tree)"
+        default: "full_goyawifi-userdebug"
+      jobs:
+        description: "Threads do make"
+        default: "4"
+
+env:
+  AOSP_BRANCH: android-4.2.2_r1
+  WORKDIR: /mnt/aosp
 
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 360
 
     steps:
-      - name: Maximize build disk space
+      - name: Liberar espaço em disco
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache /usr/local/share/boost
+          sudo docker image prune -af || true
           df -h
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
-            git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
-            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
-            libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
-            squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2
+      - name: Checkout (goya.xml e Dockerfile)
+        uses: actions/checkout@v4
 
-      - name: Configure Git and Repo
+      - name: Preparar diretórios
         run: |
-          git config --global user.name "GitHub Actions"
+          sudo mkdir -p ${WORKDIR}
+          sudo chown $USER:$USER ${WORKDIR}
+          mkdir -p $HOME/.ccache
+
+      - name: Restaurar ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-goyawifi-${{ github.run_id }}
+          restore-keys: |
+            ccache-goyawifi-
+
+      # O repo roda no host (precisa de Python 3 moderno);
+      # só o make roda no container antigo.
+      - name: Sincronizar código
+        working-directory: ${{ env.WORKDIR }}
+        run: |
+          git config --global user.name  "github-actions"
           git config --global user.email "actions@github.com"
-          git config --global color.ui false
-          mkdir -p ~/bin
-          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
-          chmod a+x ~/bin/repo
-          echo "$HOME/bin" >> $GITHUB_PATH
-
-      - name: Initialize and sync AOSP 8.1 source
-        run: |
-          mkdir -p ~/android/aosp
-          cd ~/android/aosp
-          repo init -u https://android.googlesource.com/platform/manifest -b android-8.1.0_r52 --depth=1
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo -o repo
+          chmod +x repo
+          ./repo init -u https://android.googlesource.com/platform/manifest \
+            -b ${AOSP_BRANCH} --depth=1
           mkdir -p .repo/local_manifests
-          git clone https://github.com/samsung-goya/android_platform_manifest.git -b oreo-8.1 .repo/local_manifests || true
-          repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags
+          cp $GITHUB_WORKSPACE/goya.xml .repo/local_manifests/goya.xml
+          ./repo sync -c --no-tags --no-clone-bundle -j8 --force-sync
+          df -h
 
-      - name: Verify device tree makefile
+      - name: Construir imagem do container de build
+        run: docker build -t aosp422 -f docker/Dockerfile docker/
+
+      - name: Compilar
         run: |
-          cd ~/android/aosp
-          test -f device/samsung/goyawifi/aosp_goyawifi.mk
-          grep -q "PRODUCT_NAME := aosp_goyawifi" device/samsung/goyawifi/aosp_goyawifi.mk
+          docker run --rm \
+            -v ${WORKDIR}:/aosp \
+            -v $HOME/.ccache:/root/.ccache \
+            -e USE_CCACHE=1 \
+            -e CCACHE_DIR=/root/.ccache \
+            -e LC_ALL=C \
+            aosp422 bash -c "
+              set -e
+              cd /aosp
+              ccache -M 8G
+              source build/envsetup.sh
+              lunch ${{ inputs.lunch_target }}
+              make -j${{ inputs.jobs }} otapackage
+            "
 
-      - name: Configure ccache
-        run: |
-          export USE_CCACHE=1
-          export CCACHE_DIR=~/android/.ccache
-          ccache -M 20G
-
-      - name: Validate lunch and build AOSP
-        run: |
-          set -e
-          cd ~/android/aosp
-          export USE_CCACHE=1
-          export CCACHE_DIR=~/android/.ccache
-          export LC_ALL=C
-          rm -rf out/target/product/goyawifi out/soong
-          source build/envsetup.sh
-          lunch aosp_goyawifi-userdebug
-          test "$(get_build_var TARGET_PRODUCT)" = "aosp_goyawifi"
-          m -j$(nproc) otapackage
-
-      - name: Upload OTA package artifact
+      - name: Enviar artefatos
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aosp-8.1-goyawifi-ota
-          path: ~/android/aosp/out/target/product/goyawifi/*ota*.zip
-          if-no-files-found: error
+          name: goyawifi-aosp-4.2.2
+          path: |
+            ${{ env.WORKDIR }}/out/target/product/goyawifi/*.zip
+            ${{ env.WORKDIR }}/out/target/product/goyawifi/*.img
+          if-no-files-found: warn
           
