@@ -1,19 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
-    <!-- Remotes -->
-    <remote name="github" fetch="https://github.com/" />
+  <!--
+    ATENÇÃO: os nomes de repositório abaixo são PLACEHOLDERS.
+    Substitua pelos repositórios reais da device tree, kernel e vendor
+    blobs do goyawifi (Galaxy Tab 3 Lite 7.0 SM-T110, Marvell PXA986)
+    que você pretende usar. Eu não verifiquei se eles existem.
+  -->
 
-    <!-- Device Tree (Common + Goyawifi) -->
-    <project path="device/samsung/goya-common" name="T110-android/android_device_samsung_goya-common" remote="github" revision="cm-11.0" />
-    <project path="device/samsung/goyawifi" name="T110-android/android_device_samsung_goyawifi" remote="github" revision="cm-11.0" />
+  <remote name="gh" fetch="https://github.com/" />
 
-    <!-- Kernel Marvell PXA986 -->
-    <project path="kernel/samsung/goya" name="T110-android/android_kernel_samsung_goya" remote="github" revision="cm-11.0" />
+  <!-- Device tree -->
+  <project path="device/samsung/goyawifi"
+           name="SEU_USUARIO/android_device_samsung_goyawifi"
+           remote="gh"
+           revision="REVISAO_OU_BRANCH" />
 
-    <!-- Vendor Blobs -->
-    <project path="vendor/samsung/goya" name="T110-android/android_vendor_samsung_goya" remote="github" revision="cm-11.0" />
+  <!-- Kernel (fonte da Samsung para o SM-T110, ou fork da comunidade) -->
+  <project path="kernel/samsung/goyawifi"
+           name="SEU_USUARIO/android_kernel_samsung_goyawifi"
+           remote="gh"
+           revision="REVISAO_OU_BRANCH" />
 
-    <!-- Hardware Samsung -->
-    <project path="hardware/samsung" name="CyanogenMod/android_hardware_samsung" remote="github" revision="cm-10.2" />
+  <!-- Vendor blobs proprietários (GPU, Wi-Fi, sensores, etc.) -->
+  <project path="vendor/samsung/goyawifi"
+           name="SEU_USUARIO/proprietary_vendor_samsung_goyawifi"
+           remote="gh"
+           revision="REVISAO_OU_BRANCH" />
+
+  <!-- Se a device tree herdar de um "common" (ex.: família pxa986/pxa1088): -->
+  <!--
+  <project path="device/samsung/pxa986-common"
+           name="SEU_USUARIO/android_device_samsung_pxa986-common"
+           remote="gh"
+           revision="REVISAO_OU_BRANCH" />
+  -->
 </manifest>
 
